@@ -1,0 +1,70 @@
+# =====================================================================
+#  keep-alive -- so the shop's database is never asleep when a
+#  customer opens the link.
+#
+#  Supabase PAUSES a free project after 7 days with no use, and a
+#  paused project's address stops existing. On 29 Nov 2026 the shop
+#  opened to a black page because of it (CLAUDE.md, "When the
+#  database is not there").
+#
+#  Every day this reads one row. Daily, not weekly: GitHub drops a
+#  scheduled run now and then when it is busy, and seven chances
+#  inside Supabase's seven days leaves room for that. If the read
+#  fails, the run fails and GitHub emails the account -- so the
+#  warning arrives before a customer finds out.
+#
+#  GitHub in turn switches OFF scheduled workflows in a public
+#  repository after 60 days without a commit, which would quietly
+#  undo all of this. So when the newest commit is 45 days old, the
+#  run adds an empty one. A month with real work in it commits
+#  nothing.
+# =====================================================================
+name: keep-alive
+
+on:
+  schedule:
+    - cron: '17 3 * * *'        # daily, 03:17 UTC = 08:47 in Mumbai
+  workflow_dispatch: {}          # a Run button, in the Actions tab
+  push:
+    branches: [main]
+    paths: ['.github/workflows/keepalive.yml']   # once, when this file changes
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      # The same project and the same public key the shop uses, read
+      # out of app/config.js so there is only one copy of them. It is
+      # the PUBLISHABLE key, already served to every visitor, and
+      # product_edits is readable by anyone: no secret is needed.
+      - name: Read one row from the shop's database
+        run: |
+          url=$(sed -n "s/^  url: '\(https:[^']*\)',/\1/p" app/config.js)
+          key=$(sed -n "s/^  key: '\(sb_[^']*\)',/\1/p" app/config.js)
+          if [ -z "$url" ] || [ -z "$key" ]; then
+            echo "no Supabase project named in app/config.js"; exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
+            -H "apikey: $key" "$url/rest/v1/product_edits?select=id&limit=1")
+          echo "database answered HTTP $code"
+          test "$code" = 200
+
+      # Runs even when the read failed: a paused database is exactly
+      # when this schedule most needs to stay switched on.
+      - name: Keep this schedule switched on
+        if: always()
+        run: |
+          age=$(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 86400 ))
+          echo "newest commit is $age days old"
+          if [ "$age" -ge 45 ]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit --allow-empty -m "Keep-alive: $age days without a commit"
+            git push
+          fi

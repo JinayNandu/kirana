@@ -1568,6 +1568,20 @@ the next delivery window -- took the whole page with it.
 **The fix for the cause is a click**: supabase.com -> the project ->
 *Restore*. Nothing in this repository can wake it up.
 
+**And it should not need to again.** `.github/workflows/keepalive.yml`
+reads one row every day, from GitHub's servers rather than anybody's
+laptop. Daily rather than weekly because GitHub drops a scheduled run
+now and then, and seven chances inside Supabase's seven days leaves
+room for that. A failed read fails the run, and GitHub emails the
+account -- the warning arrives before a customer finds out.
+
+⚠️ GitHub switches OFF scheduled workflows in a public repository after
+60 days without a commit, which would quietly undo the whole thing. So
+the same run adds an empty commit once the newest commit is 45 days old;
+a month with real work in it commits nothing. The project and key are
+read out of app/config.js, so moving to another project moves the ping
+with it.
+
 ## The Supabase swap
 
 `store.js` is nine lines. Changing one import is the whole swap:
