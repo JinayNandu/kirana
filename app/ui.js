@@ -389,7 +389,7 @@ async function submitLock(){
     // recognise it -- the two halves have drifted apart, and the
     // remedy is the same one: run db/store-code.sql with the code
     // that setpin.pl was given.
-    toast(claim === 'ok' ? c.lockOpened : c.bNoSetup);
+    toast(claim === 'ok' ? c.lockOpened : claim === 'offline' ? c.offlineHead : c.bNoSetup);
     return;
   }
   field.value = '';

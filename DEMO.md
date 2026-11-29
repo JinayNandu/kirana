@@ -28,7 +28,10 @@ Then:
    else's name.
 2. Check it loads and the Diwali band is showing.
 3. Open the Store link, type the code, confirm the board opens.
-4. Tap **Products**. If it says a setup step is missing, run
+4. If the shop says **Ordering is offline right now**, the free
+   Supabase project has been paused after a week unused: supabase.com
+   -> the project -> **Restore**, then reload. Allow a few minutes.
+5. Tap **Products**. If it says a setup step is missing, run
    `db/products.sql` in Supabase -> SQL Editor first. Until then he
    cannot change a single price.
 

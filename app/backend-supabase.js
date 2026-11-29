@@ -69,6 +69,42 @@ export const sb = createClient(SUPABASE.url, SUPABASE.key, {
 const oops = (error) => { if (error) throw new Error(error.message || String(error)); };
 
 // ---------------------------------------------------------------------
+//  Is the database there at all?
+//
+//  Asked ONCE, at load, with a plain fetch -- not through the Supabase
+//  client, which retries a failed request for about eight seconds
+//  before giving up. Measured: when Supabase PAUSES a free project
+//  after a week without use, its address stops existing, and every
+//  read then cost 7.7 s and, on the home screen, the whole page.
+//  A plain fetch says so in a fifth of a second.
+//
+//  no-cors, and no headers: an opaque answer still proves the server
+//  is reachable, and a request with no custom header needs no CORS
+//  preflight that could fail for some other reason and pretend the
+//  database is gone.
+//
+//  Down, the shop still opens -- products from catalog.json, windows
+//  from the timetable, a notice that orders cannot be placed -- and
+//  every write refuses at once with OFFLINE.
+// ---------------------------------------------------------------------
+const REACH = (async () => {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 10000);
+  try {
+    await fetch(SUPABASE.url + '/auth/v1/health',
+      { mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
+    return true;
+  } catch (e) {
+    console.warn('database unreachable -- running on catalog.json', e && e.message);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+})();
+export const online = () => REACH;
+const needDb = async () => { if (!(await REACH)) throw new Error('OFFLINE'); };
+
+// ---------------------------------------------------------------------
 //  The catalogue's edits come from product_edits, not this browser.
 //
 //  Read ONCE per page load and handed to the local backend before
@@ -90,7 +126,10 @@ let editsAre = 'loading';                 // then 'ok' | 'missing' | 'error'
 async function loadEdits(){
   const late = new Promise((res) => setTimeout(() => res({ late: true }), 4000));
   const r = await Promise.race([
-    sb.from('product_edits').select('id,' + EDIT_COLS.join(',')), late]);
+    sb.from('product_edits').select('id,' + EDIT_COLS.join(',')), late,
+    // Settles only if the database is down -- and then at once.
+    REACH.then((ok) => (ok ? new Promise(() => {}) : { down: true }))]);
+  if (r.down){ editsAre = 'offline'; return edits; }
   if (r.late){
     editsAre = 'error';
     console.warn('product edits: no answer in 4s, showing catalog.json');
@@ -133,6 +172,7 @@ export const catalog = {
   },
 
   async save(pid, fields, photo){
+    await needDb();
     const id = pid || local.mintProductId();
     const edit = await local.makeEdit(pid, fields, edits[id]);
     if (photo){
@@ -188,6 +228,7 @@ export async function signedIn(){
 }
 
 export async function begin(){
+  await needDb();
   let s = await signedIn();
   if (!s){
     const { data, error } = await sb.auth.signInAnonymously();
@@ -283,6 +324,7 @@ export const session = {
   // function was never deployed sends them to rotate a code that was
   // fine.
   async claimStaff(code){
+    if (!(await REACH)){ lastClaim = 'offline'; return lastClaim; }
     const { data, error } = await sb.rpc('claim_staff', { code });
     if (error){
       const m = (error.message || '') + ' ' + (error.code || '');
@@ -371,6 +413,7 @@ let ordersGen = null;
 const bust = () => { ordersGen = null; };
 
 async function allOrders(){
+  await needDb();
   if (!ordersGen) ordersGen = (async () => {
     const { data, error } = await sb
       .from('orders')
@@ -496,6 +539,8 @@ let runsGen = null;
 const bustRuns = () => { runsGen = null; };
 
 async function runOverlay(){
+  // Down: no overlay, so every window is what the clock says it is.
+  if (!(await REACH)) return {};
   if (!runsGen) runsGen = (async () => {
     const { data, error } = await sb.from('runs').select('*');
     oops(error);
@@ -667,6 +712,7 @@ export const orders = {
   // can sit on the address screen across it, and a generic failure at
   // this moment loses the order.
   async place(draft){
+    await needDb();
     const d = await local.ready();
     const run = await runs.byId(draft.runId);
     if (!run) throw new Error('NO_SUCH_RUN');
@@ -748,6 +794,7 @@ export const orders = {
   // trusts the ones place() sends -- see db/order-edit.sql for what
   // the server DOES guarantee, which is ownership and status.
   async edit(id, lines){
+    await needDb();
     const d = await local.ready();
     const o = await orders.byId(id);
     if (!o) throw new Error('NO_SUCH_ORDER');

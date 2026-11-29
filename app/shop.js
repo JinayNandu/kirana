@@ -17,7 +17,7 @@ import {
 } from './ui.js';
 import { t, f, getLang } from './i18n.js';
 import { icon } from './icons.js';
-import { ready, runs, orders, catalog, live, session, shared } from './store.js';
+import { ready, runs, orders, catalog, live, session, shared, online } from './store.js';
 import { forget } from './lock.js';
 import {
   rupees, packLabel, istDate, istMins, addDays,
@@ -99,6 +99,12 @@ registerScreen('board', async () => {
   const box = $('s-board');
 
   const draw = async () => {
+    // Said outright. Without it the board waited on a database that was
+    // not there and showed nothing at all -- which reads as no orders.
+    if (!(await online())){
+      mount(box, h1(c.boardTitle) + '<div class="card nostaff"><p>' + esc(c.dbOffline) + '</p></div>');
+      return;
+    }
     const today = istDate(), now = istMins();
     const list = await runs.today();
     const tmrw = await runs.forDate(addDays(today, 1));

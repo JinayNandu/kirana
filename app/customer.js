@@ -16,7 +16,7 @@ import {
 } from './ui.js';
 import { t, f, getLang } from './i18n.js';
 import { icon } from './icons.js';
-import { ready, catalog, cart, runs, orders, profile, places, live } from './store.js';
+import { ready, catalog, cart, runs, orders, profile, places, live, online } from './store.js';
 import { payBlock, drawQR, wirePay } from './pay.js';
 import {
   rupees, packLabel, fmtTime, mins, fmtDay, istDate, istMins,
@@ -386,16 +386,38 @@ async function festiveBlock(){
 // ---------------------------------------------------------------------
 //  s-shop
 // ---------------------------------------------------------------------
+// One part of the home screen failing must never take the rest with it.
+// The page used to be one string with five awaits in it, so a single
+// read that threw -- the next delivery window, asked of a database that
+// was not there -- left the customer a header and a black page.
+const safely = async (make, fallback) => {
+  try { return await make(); }
+  catch (e) { console.warn('home block skipped', e && e.message); return fallback; }
+};
+
+// Said at the top, before anybody fills a basket: the shop can be
+// browsed without its database, but it cannot take an order.
+const offlineCard = (d, c) => '<div class="card offline">'
+  + '<p><b>' + esc(c.offlineHead) + '</b></p>'
+  + '<p class="hint">' + esc(c.offlineSub) + '</p>'
+  + (d && d.shop && d.shop.phone
+      ? '<a class="btn ghost" href="tel:' + esc(d.shop.phone) + '">' + icon('phone')
+        + esc(c.callShop) + '</a>' : '')
+  + '</div>';
+
 registerScreen('shop', async () => {
   const c = t();
   const box = $('s-shop');
   const cats = await catalog.categories();
+  const up = await online();
+  const d = up ? null : await ready();
 
   mount(box,
     '<div class="searchbar">' + icon('search')
       + '<input id="q" class="field" type="search" placeholder="' + esc(c.searchph) + '">'
       + '</div>'
-    + await nextSlotBanner()
+    + (up ? '' : offlineCard(d, c))
+    + await safely(nextSlotBanner, '')
     // The PRODUCTS bought before, not the order they were bought in.
     // This used to be one card reading "K-0007 · 4 · Rs 693", which is
     // the shop's own filing reference: the customer never knew that
@@ -403,12 +425,12 @@ registerScreen('shop', async () => {
     // What they recognise is the packet. Reordering a whole past
     // order still exists, on the screen for that order, which is where
     // you are actually looking at one.
-    + await festiveBlock()
-    + rail(c.buyAgain, await strip('home.again', () => orders.againItems(10)),
+    + await safely(festiveBlock, '')
+    + rail(c.buyAgain, await safely(() => strip('home.again', () => orders.againItems(10)), []),
            await qtyMap(), c.buyAgainSub)
     // The offer, where somebody browsing will meet it. A discount
     // nobody is shown is a discount the shop pays for twice.
-    + await offerBlock()
+    + await safely(offerBlock, '')
     // The same heading as a strip carries. It is the biggest thing on
     // this screen by area and it was wearing the smallest heading.
     + '<h2 class="railhead">' + esc(c.catsHead) + '</h2>'
@@ -541,7 +563,8 @@ registerScreen('cart', async () => {
     // sitting stale further up the page, and pushed the button they
     // were reaching for off the bottom.
     + rail(c.goesWith, await strip('cart.goes', () => catalog.suggest(8)), q)
-    + rail(c.buyAgain, await strip('cart.again', () => orders.againItems(8)), q, c.buyAgainSub)
+    + rail(c.buyAgain, await safely(() => strip('cart.again', () => orders.againItems(8)), []),
+           q, c.buyAgainSub)
 
     // Everything sells at MRP, so a coupon is the only discount there
     // is -- which makes it worth a field of its own rather than a link.
@@ -599,6 +622,13 @@ registerScreen('cart', async () => {
 registerScreen('slot', async () => {
   const c = t();
   const box = $('s-slot');
+  // The basket survives; the order cannot be placed. Said here as well
+  // as on the home screen, because this is where somebody who did not
+  // read the home screen finds out.
+  if (!(await online())){
+    mount(box, h1(c.slotTitle) + empty(c.offlineHead, c.offlineSub));
+    return;
+  }
   const list = await runs.bookable();
   const today = istDate();
 
@@ -980,7 +1010,7 @@ async function placeNow(a, c){
       S.runId = null;
       setTimeout(() => show('slot', false), 1600);
     } else {
-      $('aerr').textContent = msg;
+      $('aerr').textContent = msg === 'OFFLINE' ? c.offlineHead : msg;
       $('aerr').hidden = false;
     }
   }
@@ -1246,7 +1276,9 @@ registerScreen('orders', async () => {
   const c = t();
   const box = $('s-orders');
   const draw = async () => {
-    const list = await orders.mine();
+    let list;
+    try { list = await orders.mine(); }
+    catch (e){ mount(box, h1(c.ordersTitle) + empty(c.offlineHead, c.offlineSub)); return; }
     if (!list.length){ mount(box, h1(c.ordersTitle) + empty(c.noOrders, c.noOrdersSub)); return; }
     mount(box, h1(c.ordersTitle) + '<ul class="plist flat">' + list.map((o) =>
       '<li class="orow" data-order="' + esc(o.id) + '">'

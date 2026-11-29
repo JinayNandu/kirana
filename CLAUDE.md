@@ -1535,6 +1535,39 @@ half the argument for making the swap.
 
 ---
 
+## When the database is not there
+
+⚠️ **A free Supabase project is PAUSED after a week without use, and
+its address then stops existing** -- DNS answers "non-existent domain".
+The owner opened the link on 29 Nov to a header, a tab bar and a black
+page: the shop was waiting on a database that was gone.
+
+Two things made it a blank page rather than a slow one. The Supabase
+client retries a failed request for about eight seconds (measured:
+7.7 s, against 0.16 s for a plain fetch), and the home screen was one
+string with five awaits in it, so the one read that finally threw --
+the next delivery window -- took the whole page with it.
+
+- **`REACH` in backend-supabase.js asks once, at load, with a plain
+  `no-cors` fetch** to `/auth/v1/health`. No custom header means no
+  CORS preflight that could fail for some other reason and pretend
+  the database is gone; an opaque answer still proves the server is
+  there. Down: product edits are skipped (catalog.json), the windows
+  are the clock's own (no overlay), and every write -- `begin`,
+  `place`, `edit`, `save`, `claimStaff` -- refuses at once with
+  `OFFLINE`. `online()` is on the facade; the local backend always
+  says yes.
+- **Each home-screen block is drawn through `safely()`**, so one that
+  throws draws nothing and the rest of the page still arrives.
+- **Said, not hidden**: the home screen opens with *Ordering is
+  offline right now* and a call button, the delivery-time picker and
+  My orders say the same, and the Store board and Products tab say
+  the database is not answering and that the project is probably
+  paused.
+
+**The fix for the cause is a click**: supabase.com -> the project ->
+*Restore*. Nothing in this repository can wake it up.
+
 ## The Supabase swap
 
 `store.js` is nine lines. Changing one import is the whole swap:

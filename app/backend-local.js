@@ -174,6 +174,10 @@ function withEdits(b, edits){
 let DATA;
 export const ready = () => DATA;
 
+// This browser is always here. The Supabase backend can find its
+// database gone; this one has nothing to lose.
+export const online = async () => true;
+
 // The Supabase backend's way in: ITS edits, not this browser's.
 export function useEdits(source){
   DATA = Promise.all([BASE, source]).then(([b, e]) => withEdits(b, e));

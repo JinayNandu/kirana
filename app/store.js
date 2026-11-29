@@ -30,7 +30,7 @@ const backend = (SUPABASE.url && SUPABASE.key)
   : local;
 
 export const {
-  ready, catalog, cart, runs, orders, profile, places, session, live,
+  ready, catalog, cart, runs, orders, profile, places, session, live, online,
 } = backend;
 
 // True when there is a database behind this and orders travel between

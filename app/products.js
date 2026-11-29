@@ -117,7 +117,9 @@ registerScreen('prods', async () => {
       ? '<p class="hint pnote">' + esc(c.prodLocal) + '</p>'
       : st === 'missing'
         ? '<div class="card nostaff"><p>' + esc(c.prodSetup) + '</p></div>'
-        : '');
+        : st === 'offline'
+          ? '<div class="card nostaff"><p>' + esc(c.dbOffline) + '</p></div>'
+          : '');
   };
 
   const draw = async () => {
@@ -192,6 +194,7 @@ const PE_ERR = {
   NAME: 'peErrName', NOT_VEG: 'peErrVeg', SIZE: 'peErrSize', CAT: 'peErrCat',
   PRICE: 'peErrPrice', MRP: 'peErrPrice', NO_TABLE: 'peErrSetup',
   NOT_STAFF: 'peErrStaff', PHOTO: 'peErrPhoto', STORAGE_FULL: 'peErrPhoto',
+  OFFLINE: 'dbOffline',
 };
 
 registerScreen('pedit', async () => {
